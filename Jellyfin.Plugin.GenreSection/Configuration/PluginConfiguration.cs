@@ -123,6 +123,12 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool RulesEnabled { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether rules only report what they would change (in the log and the settings page)
+    /// instead of changing anything. While on, genres added earlier are not kept up to date after metadata refreshes either.
+    /// </summary>
+    public bool RulesDryRun { get; set; }
+
+    /// <summary>
     /// Gets or sets the genre rules.
     /// </summary>
     [SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "Required for XML serialization.")]

@@ -14,4 +14,4 @@ owner: "samxel"
 artifacts:
 - "Jellyfin.Plugin.GenreSection.dll"
 changelog: >
-  Genre rules: automatically add genres to movies and series based on tags (TMDb keywords), genres, studios, collections, cast and crew, title, year, ratings and runtime.
+  Genre rules: automatically add genres to movies and series based on tags (TMDb keywords), genres, studios, collections, cast and crew, title, year, ratings and runtime, with preview, dry run and a dry run mode.

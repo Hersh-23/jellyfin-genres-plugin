@@ -24,6 +24,8 @@ public sealed class GenreRuleService : IDisposable
     private const int PeopleBatchSize = 500;
     private const int PreviewLimit = 200;
     private const int ValuesLimit = 10000;
+    private const int ChangeListLimit = 5000;
+    private const int DryRunLogLimit = 500;
 
     private readonly ILibraryManager _libraryManager;
     private readonly ILogger<GenreRuleService> _logger;
@@ -53,25 +55,47 @@ public sealed class GenreRuleService : IDisposable
     public bool IsOwnWrite(Guid itemId) => _saving.ContainsKey(itemId);
 
     /// <summary>
-    /// Applies the configured rules.
+    /// Applies the saved rules. While dry run mode is on, this only reports what would change.
     /// </summary>
     /// <param name="onlyItems">Items to process, or null for the whole library.</param>
     /// <param name="progress">Progress reporter.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A summary.</returns>
-    public async Task<RuleRunResult> ApplyAsync(IReadOnlyCollection<Guid>? onlyItems, IProgress<double>? progress, CancellationToken cancellationToken)
+    public Task<RuleRunResult> ApplyAsync(IReadOnlyCollection<Guid>? onlyItems, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
+        return RunAsync(config.RulesEnabled, config.Rules, onlyItems, config.RulesDryRun, progress, cancellationToken);
+    }
+
+    /// <summary>
+    /// Works out what the given rules (saved or not) would change in the whole library, without changing anything.
+    /// </summary>
+    /// <param name="rulesEnabled">Whether rules are turned on.</param>
+    /// <param name="rules">The rules.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A summary with every change that would be made.</returns>
+    public Task<RuleRunResult> DryRunAsync(bool rulesEnabled, IReadOnlyList<GenreRule> rules, CancellationToken cancellationToken)
+        => RunAsync(rulesEnabled, rules, null, true, null, cancellationToken);
+
+    private async Task<RuleRunResult> RunAsync(
+        bool rulesEnabled,
+        IReadOnlyList<GenreRule> configuredRules,
+        IReadOnlyCollection<Guid>? onlyItems,
+        bool dryRun,
+        IProgress<double>? progress,
+        CancellationToken cancellationToken)
     {
         await _runLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
-            var rules = config.RulesEnabled ? config.Rules.Where(RuleEvaluator.IsUsable).ToArray() : [];
+            var rules = rulesEnabled ? configuredRules.Where(RuleEvaluator.IsUsable).ToArray() : [];
             var tracking = LoadTracking();
             var items = GetItems(onlyItems);
             var collections = RuleEvaluator.NeedsCollections(rules) ? GetCollectionMap() : null;
             var people = RuleEvaluator.NeedsPeople(rules) ? GetPeopleMap(items.Select(i => i.Id).ToArray()) : null;
 
-            var result = new RuleRunResult { ItemsChecked = items.Count };
+            var result = new RuleRunResult { ItemsChecked = items.Count, DryRun = dryRun };
+            var changes = new List<RuleItemChange>();
             for (var i = 0; i < items.Count; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -81,11 +105,16 @@ public sealed class GenreRuleService : IDisposable
 
                 var desired = DesiredGenres(rules, item, tracked, collections, people);
                 var plan = GenrePlanner.Plan(item.Genres, tracked, desired);
-                if (plan.Changed)
+                if (plan.Changed && !dryRun)
                 {
                     // List results only carry the stored columns, so load the whole item before saving it.
                     var full = _libraryManager.GetItemById(item.Id);
-                    if (full is not null)
+                    if (full is null)
+                    {
+                        // The item vanished during the run: change nothing and keep what is recorded.
+                        plan = GenrePlanner.Plan(item.Genres, tracked, tracked);
+                    }
+                    else
                     {
                         plan = GenrePlanner.Plan(full.Genres, tracked, desired);
                         if (plan.Changed)
@@ -100,19 +129,44 @@ public sealed class GenreRuleService : IDisposable
                             {
                                 _saving.TryRemove(full.Id, out _);
                             }
-
-                            result.ItemsChanged++;
-                            result.GenresAdded += plan.Added.Count;
-                            result.GenresRemoved += plan.Removed.Count;
-                            _logger.LogDebug(
-                                "Genre rules: {Name} +[{Added}] -[{Removed}]",
-                                full.Name,
-                                string.Join(", ", plan.Added),
-                                string.Join(", ", plan.Removed));
                         }
                     }
                 }
 
+                if (plan.Changed)
+                {
+                    result.ItemsChanged++;
+                    result.GenresAdded += plan.Added.Count;
+                    result.GenresRemoved += plan.Removed.Count;
+                    var name = DisplayName(item);
+                    if (changes.Count < ChangeListLimit)
+                    {
+                        changes.Add(new RuleItemChange { Name = name, Added = plan.Added, Removed = plan.Removed });
+                    }
+                    else
+                    {
+                        result.ChangesTruncated = true;
+                    }
+
+                    if (dryRun && result.ItemsChanged <= DryRunLogLimit)
+                    {
+                        _logger.LogInformation(
+                            "Genre rules (dry run): {Name} would get +[{Added}] -[{Removed}]",
+                            name,
+                            string.Join(", ", plan.Added),
+                            string.Join(", ", plan.Removed));
+                    }
+                    else if (!dryRun)
+                    {
+                        _logger.LogDebug(
+                            "Genre rules: {Name} +[{Added}] -[{Removed}]",
+                            name,
+                            string.Join(", ", plan.Added),
+                            string.Join(", ", plan.Removed));
+                    }
+                }
+
+                // In a dry run this only updates the in-memory copy, which is never saved.
                 if (plan.Tracked.Count > 0)
                 {
                     tracking[item.Id] = plan.Tracked.ToArray();
@@ -135,17 +189,34 @@ public sealed class GenreRuleService : IDisposable
                 }
             }
 
-            SaveTracking(tracking);
+            if (!dryRun)
+            {
+                SaveTracking(tracking);
+            }
+
             result.ItemsWithRuleGenres = tracking.Count;
+            result.Changes = changes;
 
             if (result.ItemsChanged > 0 || onlyItems is null)
             {
-                _logger.LogInformation(
-                    "Genre rules: checked {Checked} items, changed {Changed} (+{Added} / -{Removed} genres)",
-                    result.ItemsChecked,
-                    result.ItemsChanged,
-                    result.GenresAdded,
-                    result.GenresRemoved);
+                if (dryRun)
+                {
+                    _logger.LogInformation(
+                        "Genre rules (dry run, nothing was changed): checked {Checked} items, would change {Changed} (+{Added} / -{Removed} genres)",
+                        result.ItemsChecked,
+                        result.ItemsChanged,
+                        result.GenresAdded,
+                        result.GenresRemoved);
+                }
+                else
+                {
+                    _logger.LogInformation(
+                        "Genre rules: checked {Checked} items, changed {Changed} (+{Added} / -{Removed} genres)",
+                        result.ItemsChecked,
+                        result.ItemsChanged,
+                        result.GenresAdded,
+                        result.GenresRemoved);
+                }
             }
 
             return result;
@@ -180,7 +251,7 @@ public sealed class GenreRuleService : IDisposable
                 count++;
                 if (names.Count < PreviewLimit)
                 {
-                    names.Add(item.ProductionYear is int year ? $"{item.Name} ({year})" : item.Name);
+                    names.Add(DisplayName(item));
                 }
             }
         }
@@ -230,6 +301,9 @@ public sealed class GenreRuleService : IDisposable
 
     /// <inheritdoc />
     public void Dispose() => _runLock.Dispose();
+
+    private static string DisplayName(BaseItem item)
+        => item.ProductionYear is int year ? $"{item.Name} ({year})" : item.Name;
 
     private static string[] DesiredGenres(
         GenreRule[] rules,

@@ -39,6 +39,13 @@
             #GenreSectionConfigPage .gs-inline { display: inline-flex; align-items: center; gap: .25em; white-space: nowrap; }
             #GenreSectionConfigPage .gs-preview { font-size: .9em; opacity: .85; padding-left: 1.6em; }
             #GenreSectionConfigPage .gs-status { margin-top: .6em; font-size: .9em; opacity: .85; }
+            #GenreSectionConfigPage .gs-report { margin-top: .6em; max-height: 28em; overflow: auto; padding: .6em .8em; border-radius: .4em; background: rgba(128, 128, 128, .12); font-size: .9em; }
+            #GenreSectionConfigPage .gs-report:empty { display: none; }
+            #GenreSectionConfigPage .gs-report ul { margin: .4em 0 0; padding-left: 1.2em; }
+            #GenreSectionConfigPage .gs-report li { margin: .15em 0; }
+            #GenreSectionConfigPage .gs-add { color: #6fcf6f; }
+            #GenreSectionConfigPage .gs-del { color: #f08080; }
+            #GenreSectionConfigPage .gs-dryrun-banner { margin-top: .6em; padding: .5em .8em; border-radius: .4em; background: rgba(255, 193, 7, .18); }
         </style>
         <div data-role="content">
             <div class="content-primary">
@@ -182,12 +189,31 @@
                         </label>
                         <div class="fieldDescription checkboxFieldDescription">Turn off and save to remove every genre the rules have added.</div>
                     </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="gsRulesDryRun" type="checkbox" is="emby-checkbox" />
+                            <span>Dry run mode (change nothing, only report)</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">
+                            While on, saving, library scans and the scheduled task only report what the rules would change
+                            (here and in the server log, as "Genre rules (dry run)"). Nothing is written to your library.
+                            Genres the rules added earlier are not kept up to date while this is on.
+                            Turn it off and save to apply the rules for real.
+                        </div>
+                    </div>
+                    <div class="gs-dryrun-banner" id="gsDryRunBanner" style="display:none;">Dry run mode is on: the rules are not changing your library.</div>
                     <div class="gs-rules" id="gsRules"></div>
                     <div class="gs-toolbar">
                         <button is="emby-button" type="button" class="raised emby-button" id="gsAddRule"><span>Add rule</span></button>
+                        <button is="emby-button" type="button" class="raised emby-button" id="gsDryRun" title="Test the rules on this page against the whole library without saving or changing anything"><span>Dry run</span></button>
                         <button is="emby-button" type="button" class="raised emby-button" id="gsApplyRules"><span>Apply saved rules now</span></button>
                     </div>
+                    <div class="fieldDescription">
+                        <b>Dry run</b> tests the rules as they are on this page, saved or not, and lists every genre that would be added or removed.
+                        Nothing is saved or changed.
+                    </div>
                     <div class="gs-status" id="gsRulesStatus"></div>
+                    <div class="gs-report" id="gsRulesReport"></div>
                     <div id="gsDatalists"></div>
 
                     <div style="margin-top:2em;">
@@ -542,20 +568,65 @@
                     if (inputs.length) { inputs[inputs.length - 1].focus(); }
                 });
 
-                page.querySelector('#gsApplyRules').addEventListener('click', function () {
+                function showReport(r) {
                     var status = page.querySelector('#gsRulesStatus');
-                    status.textContent = 'Applying the saved rules…';
-                    fetch(ApiClient.getUrl('GenreSection/Rules/Apply'), { method: 'POST', headers: authHeaders(false) })
+                    var report = page.querySelector('#gsRulesReport');
+                    status.textContent = r.DryRun
+                        ? 'Dry run, nothing was changed. Checked ' + r.ItemsChecked + ' items: ' + r.ItemsChanged
+                            + (r.ItemsChanged === 1 ? ' item' : ' items') + ' would change (+' + r.GenresAdded + ' / −' + r.GenresRemoved
+                            + ' genres). Afterwards ' + r.ItemsWithRuleGenres + ' items would have a genre from a rule.'
+                        : 'Checked ' + r.ItemsChecked + ' items, changed ' + r.ItemsChanged + ' (+' + r.GenresAdded + ' / −'
+                            + r.GenresRemoved + ' genres). ' + r.ItemsWithRuleGenres + ' items have a genre from a rule.';
+                    var changes = r.Changes || [];
+                    if (!changes.length) {
+                        report.innerHTML = '';
+                        return;
+                    }
+                    report.innerHTML = '<b>' + (r.DryRun ? 'Would change:' : 'Changed:') + '</b><ul>'
+                        + changes.map(function (c) {
+                            return '<li>' + esc(c.Name) + ': '
+                                + c.Added.map(function (g) { return '<span class="gs-add">+' + esc(g) + '</span>'; })
+                                    .concat(c.Removed.map(function (g) { return '<span class="gs-del">−' + esc(g) + '</span>'; })).join(', ')
+                                + '</li>';
+                        }).join('') + '</ul>'
+                        + (r.ChangesTruncated ? '<div>… list cut short; see the server log for the rest.</div>' : '');
+                }
+
+                function postRun(path, body, busyText) {
+                    page.querySelector('#gsRulesStatus').textContent = busyText;
+                    page.querySelector('#gsRulesReport').innerHTML = '';
+                    return fetch(ApiClient.getUrl(path), { method: 'POST', headers: authHeaders(!!body), body: body ? JSON.stringify(body) : undefined })
                         .then(function (res) {
                             if (!res.ok) { throw new Error('HTTP ' + res.status); }
                             return res.json();
                         })
-                        .then(function (r) {
-                            status.textContent = 'Checked ' + r.ItemsChecked + ' items, changed ' + r.ItemsChanged
-                                + ' (+' + r.GenresAdded + ' / −' + r.GenresRemoved + ' genres). '
-                                + r.ItemsWithRuleGenres + ' items have a genre from a rule.';
-                        })
-                        .catch(function (err) { status.textContent = 'Applying failed: ' + (err.message || err); });
+                        .then(showReport)
+                        .catch(function (err) { page.querySelector('#gsRulesStatus').textContent = 'Failed: ' + (err.message || err); });
+                }
+
+                function rulesForSave() {
+                    return rules.map(function (r) {
+                        return {
+                            Genre: r.Genre,
+                            Enabled: r.Enabled,
+                            ApplyToMovies: r.ApplyToMovies,
+                            ApplyToSeries: r.ApplyToSeries,
+                            Match: r.Match,
+                            Conditions: r.Conditions.filter(function (c) { return c.Value; })
+                        };
+                    }).filter(function (r) { return r.Genre; });
+                }
+
+                page.querySelector('#gsDryRun').addEventListener('click', function () {
+                    syncRules();
+                    postRun('GenreSection/Rules/DryRun', {
+                        RulesEnabled: page.querySelector('#gsRulesEnabled').checked,
+                        Rules: rulesForSave()
+                    }, 'Dry run: checking the rules on this page against the library…');
+                });
+
+                page.querySelector('#gsApplyRules').addEventListener('click', function () {
+                    postRun('GenreSection/Rules/Apply', null, 'Running the saved rules…');
                 });
 
                 function togglePositionIndex() {
@@ -625,6 +696,9 @@
                         page.querySelector('#gsNameOnImage').value = config.NameOnImage || 'Center';
                         page.querySelector('#gsRandom').checked = config.RandomDefaultThumbs;
                         page.querySelector('#gsRulesEnabled').checked = config.RulesEnabled !== false;
+                        page.querySelector('#gsRulesDryRun').checked = !!config.RulesDryRun;
+                        page.querySelector('#gsDryRunBanner').style.display = config.RulesDryRun ? '' : 'none';
+                        page.querySelector('#gsRulesReport').innerHTML = '';
                         rules = (config.Rules || []).map(normalizeRule);
                         renderRules();
                         page.querySelector('#gsRulesStatus').textContent = '';
@@ -662,21 +736,14 @@
                             return { Name: r.Name, Enabled: r.Enabled, DisplayName: r.DisplayName, ImageUrl: r.ImageFile ? '' : r.ImageUrl, ImageFile: r.ImageFile };
                         });
                         config.RulesEnabled = page.querySelector('#gsRulesEnabled').checked;
-                        config.Rules = rules.map(function (r) {
-                            return {
-                                Genre: r.Genre,
-                                Enabled: r.Enabled,
-                                ApplyToMovies: r.ApplyToMovies,
-                                ApplyToSeries: r.ApplyToSeries,
-                                Match: r.Match,
-                                Conditions: r.Conditions.filter(function (c) { return c.Value; })
-                            };
-                        }).filter(function (r) { return r.Genre; });
+                        config.RulesDryRun = page.querySelector('#gsRulesDryRun').checked;
+                        config.Rules = rulesForSave();
                         return ApiClient.updatePluginConfiguration(pluginId, config);
                     }).then(function (result) {
                         var toDelete = pendingDeletes;
                         pendingDeletes = [];
                         toDelete.forEach(deleteUploaded);
+                        page.querySelector('#gsDryRunBanner').style.display = page.querySelector('#gsRulesDryRun').checked ? '' : 'none';
                         Dashboard.processPluginConfigurationUpdateResult(result);
                     }).catch(function (err) {
                         Dashboard.hideLoadingMsg();

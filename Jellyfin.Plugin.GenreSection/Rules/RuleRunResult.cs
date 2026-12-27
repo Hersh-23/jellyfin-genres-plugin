@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace Jellyfin.Plugin.GenreSection.Rules;
 
 /// <summary>
@@ -29,4 +31,19 @@ public class RuleRunResult
     /// Gets or sets the number of items that currently carry a genre from a rule.
     /// </summary>
     public int ItemsWithRuleGenres { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether this was a dry run, in which nothing was changed.
+    /// </summary>
+    public bool DryRun { get; set; }
+
+    /// <summary>
+    /// Gets or sets the items whose genres changed (or would change, in a dry run).
+    /// </summary>
+    public IReadOnlyList<RuleItemChange> Changes { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets a value indicating whether <see cref="Changes"/> was cut short because it got too long.
+    /// </summary>
+    public bool ChangesTruncated { get; set; }
 }

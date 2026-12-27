@@ -86,6 +86,12 @@ public sealed class GenreRuleListener : IHostedService, IDisposable
             return;
         }
 
+        // In dry run mode only whole-library runs report changes, so a scan does not log every item twice.
+        if (Plugin.Instance?.Configuration.RulesDryRun ?? false)
+        {
+            return;
+        }
+
         lock (_sync)
         {
             if (_stopped)

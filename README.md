@@ -58,6 +58,12 @@ such as *Heist*, *Christmas* or *Slasher* are missing. Genre rules add them for 
   and **runtime**. Text conditions support *is*, *is not*, *contains* and *does not contain*; separate alternatives with `|`
   (e.g. `heist | bank robbery`). Number conditions support *is at least*, *is at most*, *is* and *is not*.
 - **Preview** shows which items a rule matches before you save.
+- **Dry run** tests all the rules on the page, saved or not, against the whole library and lists every genre that
+  would be added or removed. Nothing is saved or changed.
+- **Dry run mode** (a setting) makes saving, library scans and the scheduled task only report what they would change,
+  on the settings page and in the server log (lines starting with `Genre rules (dry run)`). Nothing is written to your
+  library until you turn it off and save. While it is on, genres the rules added earlier are not kept up to date
+  (a metadata refresh or a scan that re-reads NFO files can remove them; turning dry run mode off puts them back).
 - The genre is written to each matching item's metadata, so it appears everywhere in Jellyfin: the Genres tab,
   filters, search, other apps and the home-screen row.
 - Rules run when you save the settings, after every library scan and after an item's metadata is refreshed
