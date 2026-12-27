@@ -55,6 +55,27 @@ public partial class GenreSectionController : ControllerBase
     }
 
     /// <summary>
+    /// Gets the settings page, for the "Plugin Settings" menu of the Plugin Pages plugin.
+    /// The page itself only lets administrators change anything.
+    /// </summary>
+    /// <returns>The HTML page.</returns>
+    [HttpGet("SettingsPage")]
+    [Authorize]
+    [Produces(MediaTypeNames.Text.Html)]
+    public ActionResult GetSettingsPage()
+    {
+        var stream = Assembly.GetExecutingAssembly()
+            .GetManifestResourceStream(typeof(Plugin).Namespace + ".Configuration.configPage.html");
+        if (stream is null)
+        {
+            return NotFound();
+        }
+
+        Response.Headers.CacheControl = "no-cache";
+        return File(stream, "text/html; charset=utf-8");
+    }
+
+    /// <summary>
     /// Gets the settings needed by the client to render the section.
     /// </summary>
     /// <returns>The client settings.</returns>

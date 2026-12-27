@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/Hersh-23/jellyfin-genres-plugin/master/docs/home.png",
     "versions": [
       {
+        "version": "1.2.0.0",
+        "changelog": "Settings are also available from the Plugin Pages menu (profile menu → Genre Section) when the Plugin Pages plugin is installed; administrators only.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/Hersh-23/jellyfin-genres-plugin/master/release/genre-section_1.2.0.0.zip",
+        "checksum": "3b65bcfdee409f97813d09a5c5959efa",
+        "timestamp": "2026-12-27T22:00:00Z"
+      },
+      {
         "version": "1.1.0.0",
         "changelog": "Genre rules: automatically add genres to movies and series based on tags (TMDb keywords), genres, studios, collections, cast and crew, title, year, ratings and runtime, with preview, dry run and a dry run mode.",
         "targetAbi": "12.4.0.0",

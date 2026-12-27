@@ -592,7 +592,56 @@
         });
     }
 
+    // ------------------------------------------------- Plugin Pages menu entry
+
+    // The Plugin Pages plugin lists its pages for every user, but these settings are for administrators only.
+    var PLUGIN_PAGE_LINK = 'a[data-plugin-pages="true"][href*="GenreSection/SettingsPage"]';
+    var adminCache = null; // { userId, isAdmin }
+
+    function hidePluginPageLinkForNonAdmins() {
+        var links = document.querySelectorAll(PLUGIN_PAGE_LINK);
+        if (!links.length) {
+            return;
+        }
+        var client = getApiClient();
+        if (!client) {
+            return;
+        }
+        var userId = client.getCurrentUserId();
+        if (adminCache && adminCache.userId === userId) {
+            if (!adminCache.isAdmin) {
+                removePluginPageLinks(links);
+            }
+            return;
+        }
+        if (adminCache && adminCache.pending === userId) {
+            return;
+        }
+        adminCache = { pending: userId };
+        client.getCurrentUser().then(function (user) {
+            adminCache = { userId: userId, isAdmin: !!(user && user.Policy && user.Policy.IsAdministrator) };
+            if (!adminCache.isAdmin) {
+                removePluginPageLinks(document.querySelectorAll(PLUGIN_PAGE_LINK));
+            }
+        }, function () {
+            adminCache = null;
+        });
+    }
+
+    function removePluginPageLinks(links) {
+        for (var i = 0; i < links.length; i++) {
+            links[i].remove();
+        }
+        // If no other plugin page is left, also remove the divider Plugin Pages added for the list.
+        if (!document.querySelector('a[data-plugin-pages="true"][href]')) {
+            document.querySelectorAll('[data-plugin-pages="true"]').forEach(function (el) {
+                el.remove();
+            });
+        }
+    }
+
     function schedule() {
+        hidePluginPageLinkForNonAdmins();
         if (scheduled) {
             return;
         }

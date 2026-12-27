@@ -56,6 +56,12 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool InjectClientScript { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether the settings page is listed in the "Plugin Settings" menu of the Plugin Pages plugin
+    /// (only shown to administrators).
+    /// </summary>
+    public bool ShowInPluginPages { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets the section title.
     /// </summary>
     public string SectionTitle { get; set; } = "Genres";

@@ -18,5 +18,6 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddTransient<IStartupFilter, ScriptInjectionStartupFilter>();
         serviceCollection.AddSingleton<GenreRuleService>();
         serviceCollection.AddHostedService<GenreRuleListener>();
+        serviceCollection.AddHostedService<PluginPagesRegistration>();
     }
 }

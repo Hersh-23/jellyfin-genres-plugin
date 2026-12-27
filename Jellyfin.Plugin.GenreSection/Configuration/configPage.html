@@ -49,6 +49,10 @@
         </style>
         <div data-role="content">
             <div class="content-primary">
+                <div class="gs-admin-only" style="display:none;">
+                    <h2 class="sectionTitle">Genre Section</h2>
+                    <p>Only administrators can change the Genre Section settings.</p>
+                </div>
                 <form id="GenreSectionConfigForm">
                     <h2 class="sectionTitle">Genre Section</h2>
 
@@ -65,6 +69,16 @@
                         </label>
                         <div class="fieldDescription checkboxFieldDescription">
                             Disable this if you load <code>/GenreSection/ClientScript</code> yourself (e.g. with a JavaScript injector plugin).
+                            Changes take effect after a browser reload.
+                        </div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="gsPluginPages" type="checkbox" is="emby-checkbox" />
+                            <span>Show these settings in the Plugin Pages menu</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">
+                            With the Plugin Pages plugin installed, adds "Genre Section" under "Plugin Settings" in the side menu, for administrators only.
                             Changes take effect after a browser reload.
                         </div>
                     </div>
@@ -227,7 +241,15 @@
         <script type="text/javascript">
             (function () {
                 var pluginId = 'e1f6b5dd-9ec4-4d62-8b58-cea2751f91d1';
-                var page = document.querySelector('#GenreSectionConfigPage');
+                // The page is either shown by the dashboard or embedded by the Plugin Pages plugin; find this copy of it.
+                var page = (document.currentScript && document.currentScript.closest('#GenreSectionConfigPage'))
+                    || document.querySelector('#GenreSectionConfigPage');
+                var embedded = !!page.closest('.userPluginSettingsContainer');
+                if (embedded) {
+                    // Plugin Pages inserts the HTML into its own page, so this must not act as a page of its own.
+                    page.removeAttribute('data-role');
+                    page.className = 'gs-embedded';
+                }
                 var list = page.querySelector('#gsGenres');
                 var rows = []; // { Name, Enabled, DisplayName, ImageUrl, ImageFile }
                 var pendingDeletes = []; // uploaded files that are deleted once the configuration is saved
@@ -670,7 +692,7 @@
                     return result;
                 }
 
-                page.addEventListener('pageshow', function () {
+                function loadPage() {
                     Dashboard.showLoadingMsg();
                     pendingDeletes = [];
                     var librariesPromise = ApiClient.getJSON(ApiClient.getUrl('Library/VirtualFolders')).catch(function () { return []; });
@@ -684,6 +706,7 @@
 
                         page.querySelector('#gsEnabled').checked = config.Enabled;
                         page.querySelector('#gsInject').checked = config.InjectClientScript;
+                        page.querySelector('#gsPluginPages').checked = config.ShowInPluginPages !== false;
                         page.querySelector('#gsTitle').value = config.SectionTitle || '';
                         page.querySelector('#gsLanguage').value = config.Language || '';
                         page.querySelector('#gsPosition').value = config.Position;
@@ -711,7 +734,25 @@
                     }).finally(function () {
                         Dashboard.hideLoadingMsg();
                     });
-                });
+                }
+
+                function showAdminOnly() {
+                    page.querySelector('.gs-admin-only').style.display = '';
+                    page.querySelector('#GenreSectionConfigForm').style.display = 'none';
+                }
+
+                if (embedded) {
+                    // No pageshow event here: start right away, and only for administrators.
+                    ApiClient.getCurrentUser().then(function (user) {
+                        if (user && user.Policy && user.Policy.IsAdministrator) {
+                            loadPage();
+                        } else {
+                            showAdminOnly();
+                        }
+                    }, showAdminOnly);
+                } else {
+                    page.addEventListener('pageshow', loadPage);
+                }
 
                 page.querySelector('#GenreSectionConfigForm').addEventListener('submit', function (e) {
                     e.preventDefault();
@@ -721,6 +762,7 @@
                     ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                         config.Enabled = page.querySelector('#gsEnabled').checked;
                         config.InjectClientScript = page.querySelector('#gsInject').checked;
+                        config.ShowInPluginPages = page.querySelector('#gsPluginPages').checked;
                         config.SectionTitle = page.querySelector('#gsTitle').value;
                         config.Language = page.querySelector('#gsLanguage').value;
                         config.Position = page.querySelector('#gsPosition').value;

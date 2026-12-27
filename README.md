@@ -40,12 +40,23 @@ Every genre is a thumbnail; clicking it opens a list of all movies in that genre
 | Injects `<script src="../GenreSection/ClientScript">` into `/web/index.html` at runtime (middleware, no files are modified) | `Web/ScriptInjectionMiddleware.cs` |
 | Client script: renders the section on the home screen and loads genres and backdrops through the regular Jellyfin API | `Web/genreSection.js` |
 | API: `GET /GenreSection/ClientScript`, `GET /GenreSection/Settings`, `GET/POST/DELETE /GenreSection/Images` | `Api/GenreSectionController.cs` |
-| Settings page (Dashboard → Plugins → Genre Section) | `Configuration/configPage.html` |
+| Settings page (Dashboard → Plugins → Genre Section, and the Plugin Pages menu via `GET /GenreSection/SettingsPage`) | `Configuration/configPage.html`, `Web/PluginPagesIntegration.cs` |
 
 Uploaded images are stored in `<data>/plugins/Jellyfin.Plugin.GenreSection/images/`.
 
 If you would rather load the script with a JavaScript injector plugin, turn off
 "Inject client script" and load `/GenreSection/ClientScript` yourself.
+
+## Plugin Pages (optional)
+
+If you use the [Plugin Pages](https://github.com/IAmParadox27/jellyfin-plugin-pages) plugin (from the
+`https://www.iamparadox.dev/jellyfin/plugins/manifest.json` repository, which also needs **File Transformation**),
+Genre Section adds its settings to the Plugin Pages menu: on desktop, open the menu under your profile picture and choose
+**Genre Section**. It is the same settings page as in the dashboard.
+
+- Only administrators see the entry; other users get a message instead of the settings if they open the page directly.
+- Turn it off with **Show these settings in the Plugin Pages menu** (takes effect after a browser reload).
+- Without Plugin Pages nothing changes; the settings stay under Dashboard → Plugins.
 
 ## Genre rules
 
