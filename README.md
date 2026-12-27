@@ -6,7 +6,11 @@
 > setup and has not been reviewed like a maintained project. Use it with care, back up your Jellyfin
 > configuration before installing it, and expect no support.
 
-A Jellyfin plugin (server **12.1**, `net10.0`) that adds a **genre row to the home screen**.
+> [!NOTE]
+> This fork rebuilds the original [Samxel/jellyfin-genres-plugin](https://github.com/Samxel/jellyfin-genres-plugin)
+> against Jellyfin **12.4**. Version 1.0.4.0 and later target 12.4; earlier versions in the manifest target 12.1.
+
+A Jellyfin plugin (server **12.4**, `net10.0`) that adds a **genre row to the home screen**.
 Every genre is a thumbnail; clicking it opens a list of all movies in that genre.
 
 ![Home screen](docs/home.png)
@@ -45,7 +49,7 @@ If you would rather load the script with a JavaScript injector plugin, turn off
 
 1. Dashboard → Plugins → Repositories → **+**
    - Name: `Genre Section`
-   - URL: `https://raw.githubusercontent.com/samxel/jellyfin-genres-plugin/master/manifest.json`
+   - URL: `https://raw.githubusercontent.com/Hersh-23/jellyfin-genres-plugin/master/manifest.json`
 2. Install **Genre Section** from the catalog and restart the server.
 
 ## Release a new version
@@ -64,7 +68,7 @@ dotnet publish Jellyfin.Plugin.GenreSection.slnx -c Release
 ```
 
 Copy `Jellyfin.Plugin.GenreSection/bin/Release/net10.0/publish/Jellyfin.Plugin.GenreSection.dll` to
-`<jellyfin-data>/plugins/GenreSection_1.0.0.0/` and restart the server. Then reload the web client in the browser.
+`<jellyfin-data>/plugins/GenreSection_<version>/` (e.g. `GenreSection_1.0.4.0`) and restart the server. Then reload the web client in the browser.
 
 ## Settings
 

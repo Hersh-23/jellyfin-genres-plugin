@@ -6,8 +6,16 @@
     "overview": "Adds a clickable genre thumbnail row to the Jellyfin home screen.",
     "owner": "samxel",
     "category": "General",
-    "imageUrl": "https://raw.githubusercontent.com/samxel/jellyfin-genres-plugin/master/docs/home.png",
+    "imageUrl": "https://raw.githubusercontent.com/Hersh-23/jellyfin-genres-plugin/master/docs/home.png",
     "versions": [
+      {
+        "version": "1.0.4.0",
+        "changelog": "Rebuilt against Jellyfin 12.4 (Jellyfin.Controller / Jellyfin.Model 12.4.0).",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/Hersh-23/jellyfin-genres-plugin/master/release/genre-section_1.0.4.0.zip",
+        "checksum": "eecce7de641d96c190473799ea4c41a2",
+        "timestamp": "2026-12-27T12:00:00Z"
+      },
       {
         "version": "1.0.3.0",
         "changelog": "Option to show the genre name on the thumbnail (large and centered, or as a caption bar).",
