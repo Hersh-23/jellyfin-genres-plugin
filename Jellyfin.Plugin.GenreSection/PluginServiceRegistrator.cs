@@ -1,3 +1,4 @@
+using Jellyfin.Plugin.GenreSection.Rules;
 using Jellyfin.Plugin.GenreSection.Web;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
@@ -15,5 +16,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
     {
         serviceCollection.AddTransient<IStartupFilter, ScriptInjectionStartupFilter>();
+        serviceCollection.AddSingleton<GenreRuleService>();
+        serviceCollection.AddHostedService<GenreRuleListener>();
     }
 }

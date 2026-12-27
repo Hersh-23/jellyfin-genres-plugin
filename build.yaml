@@ -1,7 +1,7 @@
 ---
 name: "Genre Section"
 guid: "e1f6b5dd-9ec4-4d62-8b58-cea2751f91d1"
-version: "1.0.4.0"
+version: "1.1.0.0"
 targetAbi: "12.4.0.0"
 framework: "net10.0"
 overview: "Adds a clickable genre thumbnail row to the Jellyfin home screen."
@@ -14,4 +14,4 @@ owner: "samxel"
 artifacts:
 - "Jellyfin.Plugin.GenreSection.dll"
 changelog: >
-  Rebuilt against Jellyfin 12.4 (Jellyfin.Controller / Jellyfin.Model 12.4.0).
+  Genre rules: automatically add genres to movies and series based on tags (TMDb keywords), genres, studios, collections, cast and crew, title, year, ratings and runtime.

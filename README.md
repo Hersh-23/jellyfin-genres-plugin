@@ -30,6 +30,8 @@ Every genre is a thumbnail; clicking it opens a list of all movies in that genre
 - Optional custom label per genre, and a limit on the number of genres shown
 - Click → `#/list?genreId=…&parentId=<movie library>`, which lists only the movies of that genre
 - Movie library selectable. "Automatic" uses the single movie library if there is exactly one.
+- **Genre rules** (1.1.0.0+): build genres automatically from rules, e.g. "add *Heist* to every movie tagged
+  `heist` or `bank robbery`" or "add *Horror Comedy* to everything that is both Horror and Comedy". See below.
 
 ## How it works
 
@@ -44,6 +46,28 @@ Uploaded images are stored in `<data>/plugins/Jellyfin.Plugin.GenreSection/image
 
 If you would rather load the script with a JavaScript injector plugin, turn off
 "Inject client script" and load `/GenreSection/ClientScript` yourself.
+
+## Genre rules
+
+Jellyfin's genres come from your metadata provider (TMDb uses a fixed list of about 19 movie genres), so finer genres
+such as *Heist*, *Christmas* or *Slasher* are missing. Genre rules add them for you:
+
+- A rule has a genre name, applies to movies and/or series, and has one or more conditions combined with **all** or **any**.
+- Conditions can look at: **tags** (Jellyfin stores TMDb keywords as tags), **genres from the metadata**, **studios**,
+  **collections**, **cast and crew**, **title**, **year**, **community rating**, **critic rating**, **parental rating**
+  and **runtime**. Text conditions support *is*, *is not*, *contains* and *does not contain*; separate alternatives with `|`
+  (e.g. `heist | bank robbery`). Number conditions support *is at least*, *is at most*, *is* and *is not*.
+- **Preview** shows which items a rule matches before you save.
+- The genre is written to each matching item's metadata, so it appears everywhere in Jellyfin: the Genres tab,
+  filters, search, other apps and the home-screen row.
+- Rules run when you save the settings, after every library scan and after an item's metadata is refreshed
+  (a refresh replaces the genres, so the rules put theirs back). You can also run *Apply genre rules* under
+  Dashboard → Scheduled Tasks, or press *Apply saved rules now*.
+- The plugin remembers which genres it added (`<data>/plugins/Jellyfin.Plugin.GenreSection/rule-genres.json`) and only ever
+  removes those, when a rule stops matching or is deleted. Genres from your metadata, or typed in by hand, are never removed.
+- To undo everything, untick **Apply genre rules** and save: every genre the rules added is removed.
+- Conditions on genres only see the genres from your metadata, never genres added by other rules.
+- If you have NFO saving turned on, rule genres are also written to the NFO files.
 
 ## Install via plugin repository
 

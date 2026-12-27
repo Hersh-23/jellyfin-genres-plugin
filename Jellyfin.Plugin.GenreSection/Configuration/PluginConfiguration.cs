@@ -116,4 +116,15 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     [SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "Required for XML serialization.")]
     public GenreEntry[] Genres { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets a value indicating whether genre rules are applied. When turned off, every genre a rule added is removed again.
+    /// </summary>
+    public bool RulesEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the genre rules.
+    /// </summary>
+    [SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "Required for XML serialization.")]
+    public GenreRule[] Rules { get; set; } = [];
 }

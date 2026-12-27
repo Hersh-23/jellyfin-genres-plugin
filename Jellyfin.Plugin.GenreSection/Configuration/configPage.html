@@ -25,6 +25,20 @@
                 #GenreSectionConfigPage .gs-genre { grid-template-columns: auto 1fr; }
                 #GenreSectionConfigPage .gs-actions { grid-column: 1 / -1; justify-content: flex-start; }
             }
+            #GenreSectionConfigPage .gs-rules { display: flex; flex-direction: column; gap: .8em; margin-top: 1em; }
+            #GenreSectionConfigPage .gs-rule { padding: .8em; border-radius: .4em; background: rgba(128, 128, 128, .12); display: flex; flex-direction: column; gap: .6em; }
+            #GenreSectionConfigPage .gs-rule.gs-disabled { opacity: .6; }
+            #GenreSectionConfigPage .gs-rule-head, #GenreSectionConfigPage .gs-cond { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
+            #GenreSectionConfigPage .gs-rule input[type=text], #GenreSectionConfigPage .gs-rule select {
+                padding: .4em; border-radius: .2em; border: 1px solid rgba(128, 128, 128, .4); background: rgba(0, 0, 0, .2); color: inherit; font: inherit; }
+            #GenreSectionConfigPage .gs-rule select option { color: #000; }
+            #GenreSectionConfigPage .gs-rule-genre { flex: 1 1 12em; font-weight: 600; }
+            #GenreSectionConfigPage .gs-cond-value { flex: 1 1 14em; min-width: 8em; }
+            #GenreSectionConfigPage .gs-conds { display: flex; flex-direction: column; gap: .4em; padding-left: 1.6em; }
+            #GenreSectionConfigPage .gs-rule button { margin: 0; padding: .3em .7em; }
+            #GenreSectionConfigPage .gs-inline { display: inline-flex; align-items: center; gap: .25em; white-space: nowrap; }
+            #GenreSectionConfigPage .gs-preview { font-size: .9em; opacity: .85; padding-left: 1.6em; }
+            #GenreSectionConfigPage .gs-status { margin-top: .6em; font-size: .9em; opacity: .85; }
         </style>
         <div data-role="content">
             <div class="content-primary">
@@ -150,6 +164,31 @@
                         <button is="emby-button" type="button" class="raised emby-button" id="gsSortAlpha"><span>Sort A–Z</span></button>
                     </div>
                     <div class="gs-genres" id="gsGenres"></div>
+
+                    <h3 class="sectionTitle" style="margin-top:1.5em;">Genre rules</h3>
+                    <div class="fieldDescription">
+                        A rule adds a genre to every movie or series that matches its conditions. The genre is written to the
+                        item's metadata, so it shows up everywhere in Jellyfin (Genres tab, filters, other apps and the row above).
+                        Rules run when you save, after every library scan and after a metadata refresh.
+                        A genre added by a rule is removed again when the rule stops matching; genres from your metadata are never removed.
+                        Conditions on genres only see genres from your metadata, not genres added by other rules.
+                        Tags include the TMDb keywords Jellyfin downloads (e.g. "heist", "christmas", "time travel").
+                        Separate alternatives with <code>|</code>, e.g. <code>heist | bank robbery</code>.
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription" style="margin-top:.8em;">
+                        <label class="emby-checkbox-label">
+                            <input id="gsRulesEnabled" type="checkbox" is="emby-checkbox" />
+                            <span>Apply genre rules</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">Turn off and save to remove every genre the rules have added.</div>
+                    </div>
+                    <div class="gs-rules" id="gsRules"></div>
+                    <div class="gs-toolbar">
+                        <button is="emby-button" type="button" class="raised emby-button" id="gsAddRule"><span>Add rule</span></button>
+                        <button is="emby-button" type="button" class="raised emby-button" id="gsApplyRules"><span>Apply saved rules now</span></button>
+                    </div>
+                    <div class="gs-status" id="gsRulesStatus"></div>
+                    <div id="gsDatalists"></div>
 
                     <div style="margin-top:2em;">
                         <button is="emby-button" type="submit" class="raised button-submit block emby-button">
@@ -314,6 +353,211 @@
                     renderRows();
                 });
 
+                // ------------------------------------------------------------ genre rules
+
+                var rulesList = page.querySelector('#gsRules');
+                var rules = []; // GenreRule objects as stored in the configuration
+                var loadedValues = {}; // field -> true once its datalist is filled
+
+                var FIELDS = [
+                    { id: 'Tag', label: 'Tag / TMDb keyword', kind: 'text', values: true },
+                    { id: 'Genre', label: 'Genre (from metadata)', kind: 'text', values: true },
+                    { id: 'Studio', label: 'Studio', kind: 'text', values: true },
+                    { id: 'Collection', label: 'Collection', kind: 'text', values: true },
+                    { id: 'Person', label: 'Cast or crew', kind: 'text' },
+                    { id: 'Title', label: 'Title', kind: 'text' },
+                    { id: 'OfficialRating', label: 'Parental rating', kind: 'text', values: true },
+                    { id: 'Year', label: 'Year', kind: 'number' },
+                    { id: 'CommunityRating', label: 'Community rating (0–10)', kind: 'number' },
+                    { id: 'CriticRating', label: 'Critic rating (0–100)', kind: 'number' },
+                    { id: 'Runtime', label: 'Runtime (minutes)', kind: 'number' }
+                ];
+                var OPERATORS = {
+                    text: [['Is', 'is'], ['IsNot', 'is not'], ['Contains', 'contains'], ['NotContains', 'does not contain']],
+                    number: [['AtLeast', 'is at least'], ['AtMost', 'is at most'], ['Is', 'is'], ['IsNot', 'is not']]
+                };
+
+                function fieldInfo(id) {
+                    return FIELDS.filter(function (f) { return f.id === id; })[0] || FIELDS[0];
+                }
+
+                function authHeaders(json) {
+                    var h = { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' };
+                    if (json) { h['Content-Type'] = 'application/json'; }
+                    return h;
+                }
+
+                function normalizeRule(r) {
+                    return {
+                        Genre: r.Genre || '',
+                        Enabled: r.Enabled !== false,
+                        ApplyToMovies: r.ApplyToMovies !== false,
+                        ApplyToSeries: !!r.ApplyToSeries,
+                        Match: r.Match === 'Any' ? 'Any' : 'All',
+                        Conditions: (r.Conditions || []).map(function (c) {
+                            return { Field: c.Field || 'Tag', Operator: c.Operator || 'Is', Value: c.Value || '' };
+                        })
+                    };
+                }
+
+                function options(list, selected) {
+                    return list.map(function (o) {
+                        return '<option value="' + esc(o[0]) + '"' + (o[0] === selected ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+                    }).join('');
+                }
+
+                function ensureValues(field) {
+                    var info = fieldInfo(field);
+                    if (!info.values || loadedValues[field]) { return; }
+                    loadedValues[field] = true;
+                    fetch(ApiClient.getUrl('GenreSection/Rules/Values', { field: field }), { headers: authHeaders(false) })
+                        .then(function (res) { return res.ok ? res.json() : []; })
+                        .then(function (values) {
+                            var dl = document.createElement('datalist');
+                            dl.id = 'gsValues-' + field;
+                            dl.innerHTML = values.map(function (v) { return '<option value="' + esc(v) + '"></option>'; }).join('');
+                            page.querySelector('#gsDatalists').appendChild(dl);
+                        })
+                        .catch(function () { loadedValues[field] = false; });
+                }
+
+                function renderRules() {
+                    rulesList.innerHTML = rules.length ? rules.map(function (rule, ri) {
+                        var conds = rule.Conditions.map(function (c, ci) {
+                            var info = fieldInfo(c.Field);
+                            ensureValues(c.Field);
+                            return '<div class="gs-cond" data-cond="' + ci + '">'
+                                + '<select class="gs-cond-field" title="Field">' + options(FIELDS.map(function (f) { return [f.id, f.label]; }), c.Field) + '</select>'
+                                + '<select class="gs-cond-op" title="Comparison">' + options(OPERATORS[info.kind], c.Operator) + '</select>'
+                                + '<input type="text" class="gs-cond-value" value="' + esc(c.Value) + '"'
+                                + (info.values ? ' list="gsValues-' + esc(c.Field) + '"' : '')
+                                + ' placeholder="' + (info.kind === 'number' ? 'number' : 'value (alternatives separated by |)') + '" />'
+                                + '<button is="emby-button" type="button" class="raised emby-button gs-cond-remove" title="Remove condition">✕</button>'
+                                + '</div>';
+                        }).join('');
+                        return '<div class="gs-rule' + (rule.Enabled ? '' : ' gs-disabled') + '" data-rule="' + ri + '">'
+                            + '<div class="gs-rule-head">'
+                            + '<input type="checkbox" class="gs-rule-enabled" title="Rule active"' + (rule.Enabled ? ' checked' : '') + ' />'
+                            + '<input type="text" class="gs-rule-genre" placeholder="Genre to add, e.g. Heist" value="' + esc(rule.Genre) + '" />'
+                            + '<label class="gs-inline"><input type="checkbox" class="gs-rule-movies"' + (rule.ApplyToMovies ? ' checked' : '') + ' /> Movies</label>'
+                            + '<label class="gs-inline"><input type="checkbox" class="gs-rule-series"' + (rule.ApplyToSeries ? ' checked' : '') + ' /> Series</label>'
+                            + '<select class="gs-rule-match" title="How conditions combine">'
+                            + options([['All', 'when all conditions match'], ['Any', 'when any condition matches']], rule.Match) + '</select>'
+                            + '<button is="emby-button" type="button" class="raised emby-button gs-rule-preview">Preview</button>'
+                            + '<button is="emby-button" type="button" class="raised emby-button gs-rule-remove" title="Delete rule">Delete</button>'
+                            + '</div>'
+                            + '<div class="gs-conds">' + conds
+                            + '<div><button is="emby-button" type="button" class="raised emby-button gs-cond-add">+ Condition</button></div>'
+                            + '</div>'
+                            + '<div class="gs-preview"></div>'
+                            + '</div>';
+                    }).join('') : '<div class="fieldDescription">No rules yet.</div>';
+                }
+
+                function syncRules() {
+                    rulesList.querySelectorAll('.gs-rule').forEach(function (el) {
+                        var rule = rules[+el.getAttribute('data-rule')];
+                        rule.Enabled = el.querySelector('.gs-rule-enabled').checked;
+                        rule.Genre = el.querySelector('.gs-rule-genre').value.replace(/\|/g, ' ').trim();
+                        rule.ApplyToMovies = el.querySelector('.gs-rule-movies').checked;
+                        rule.ApplyToSeries = el.querySelector('.gs-rule-series').checked;
+                        rule.Match = el.querySelector('.gs-rule-match').value;
+                        el.querySelectorAll('.gs-cond').forEach(function (ce) {
+                            var c = rule.Conditions[+ce.getAttribute('data-cond')];
+                            c.Field = ce.querySelector('.gs-cond-field').value;
+                            c.Operator = ce.querySelector('.gs-cond-op').value;
+                            c.Value = ce.querySelector('.gs-cond-value').value.trim();
+                        });
+                    });
+                }
+
+                function previewRule(el, rule) {
+                    var out = el.querySelector('.gs-preview');
+                    if (!rule.Genre || !rule.Conditions.some(function (c) { return c.Value; })) {
+                        out.textContent = 'Enter a genre and at least one condition first.';
+                        return;
+                    }
+                    if (!rule.ApplyToMovies && !rule.ApplyToSeries) {
+                        out.textContent = 'Tick Movies and/or Series.';
+                        return;
+                    }
+                    out.textContent = 'Checking…';
+                    var body = JSON.parse(JSON.stringify(rule));
+                    body.Enabled = true;
+                    fetch(ApiClient.getUrl('GenreSection/Rules/Preview'), { method: 'POST', headers: authHeaders(true), body: JSON.stringify(body) })
+                        .then(function (res) {
+                            if (!res.ok) { throw new Error('HTTP ' + res.status); }
+                            return res.json();
+                        })
+                        .then(function (r) {
+                            var shown = r.Items.slice(0, 40);
+                            out.textContent = r.Count === 0
+                                ? 'No items match.'
+                                : r.Count + (r.Count === 1 ? ' item matches: ' : ' items match: ') + shown.join(', ')
+                                    + (r.Count > shown.length ? ', …' : '');
+                        })
+                        .catch(function (err) { out.textContent = 'Preview failed: ' + (err.message || err); });
+                }
+
+                rulesList.addEventListener('click', function (e) {
+                    var el = e.target.closest('.gs-rule');
+                    if (!el) { return; }
+                    syncRules();
+                    var ri = +el.getAttribute('data-rule');
+                    var rule = rules[ri];
+                    if (e.target.closest('.gs-rule-remove')) {
+                        rules.splice(ri, 1);
+                        renderRules();
+                    } else if (e.target.closest('.gs-cond-add')) {
+                        rule.Conditions.push({ Field: 'Tag', Operator: 'Is', Value: '' });
+                        renderRules();
+                    } else if (e.target.closest('.gs-cond-remove')) {
+                        rule.Conditions.splice(+e.target.closest('.gs-cond').getAttribute('data-cond'), 1);
+                        renderRules();
+                    } else if (e.target.closest('.gs-rule-preview')) {
+                        previewRule(el, rule);
+                    }
+                });
+
+                rulesList.addEventListener('change', function (e) {
+                    var el = e.target.closest('.gs-rule');
+                    if (!el) { return; }
+                    syncRules();
+                    if (e.target.classList.contains('gs-cond-field')) {
+                        // Pick a comparison that fits the new field.
+                        var c = rules[+el.getAttribute('data-rule')].Conditions[+e.target.closest('.gs-cond').getAttribute('data-cond')];
+                        var ops = OPERATORS[fieldInfo(c.Field).kind].map(function (o) { return o[0]; });
+                        if (ops.indexOf(c.Operator) < 0) { c.Operator = ops[0]; }
+                        renderRules();
+                    } else if (e.target.classList.contains('gs-rule-enabled')) {
+                        el.classList.toggle('gs-disabled', !e.target.checked);
+                    }
+                });
+
+                page.querySelector('#gsAddRule').addEventListener('click', function () {
+                    syncRules();
+                    rules.push(normalizeRule({ Conditions: [{ Field: 'Tag', Operator: 'Is', Value: '' }] }));
+                    renderRules();
+                    var inputs = rulesList.querySelectorAll('.gs-rule-genre');
+                    if (inputs.length) { inputs[inputs.length - 1].focus(); }
+                });
+
+                page.querySelector('#gsApplyRules').addEventListener('click', function () {
+                    var status = page.querySelector('#gsRulesStatus');
+                    status.textContent = 'Applying the saved rules…';
+                    fetch(ApiClient.getUrl('GenreSection/Rules/Apply'), { method: 'POST', headers: authHeaders(false) })
+                        .then(function (res) {
+                            if (!res.ok) { throw new Error('HTTP ' + res.status); }
+                            return res.json();
+                        })
+                        .then(function (r) {
+                            status.textContent = 'Checked ' + r.ItemsChecked + ' items, changed ' + r.ItemsChanged
+                                + ' (+' + r.GenresAdded + ' / −' + r.GenresRemoved + ' genres). '
+                                + r.ItemsWithRuleGenres + ' items have a genre from a rule.';
+                        })
+                        .catch(function (err) { status.textContent = 'Applying failed: ' + (err.message || err); });
+                });
+
                 function togglePositionIndex() {
                     page.querySelector('#gsPositionIndexContainer').style.display =
                         page.querySelector('#gsPosition').value === 'AfterSection' ? '' : 'none';
@@ -380,6 +624,10 @@
                         page.querySelector('#gsShowName').checked = config.ShowGenreName;
                         page.querySelector('#gsNameOnImage').value = config.NameOnImage || 'Center';
                         page.querySelector('#gsRandom').checked = config.RandomDefaultThumbs;
+                        page.querySelector('#gsRulesEnabled').checked = config.RulesEnabled !== false;
+                        rules = (config.Rules || []).map(normalizeRule);
+                        renderRules();
+                        page.querySelector('#gsRulesStatus').textContent = '';
                         togglePositionIndex();
 
                         return loadGenres(config.LibraryId).catch(function () { return []; }).then(function (genres) {
@@ -394,6 +642,7 @@
                 page.querySelector('#GenreSectionConfigForm').addEventListener('submit', function (e) {
                     e.preventDefault();
                     syncInputs();
+                    syncRules();
                     Dashboard.showLoadingMsg();
                     ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                         config.Enabled = page.querySelector('#gsEnabled').checked;
@@ -412,6 +661,17 @@
                         config.Genres = rows.map(function (r) {
                             return { Name: r.Name, Enabled: r.Enabled, DisplayName: r.DisplayName, ImageUrl: r.ImageFile ? '' : r.ImageUrl, ImageFile: r.ImageFile };
                         });
+                        config.RulesEnabled = page.querySelector('#gsRulesEnabled').checked;
+                        config.Rules = rules.map(function (r) {
+                            return {
+                                Genre: r.Genre,
+                                Enabled: r.Enabled,
+                                ApplyToMovies: r.ApplyToMovies,
+                                ApplyToSeries: r.ApplyToSeries,
+                                Match: r.Match,
+                                Conditions: r.Conditions.filter(function (c) { return c.Value; })
+                            };
+                        }).filter(function (r) { return r.Genre; });
                         return ApiClient.updatePluginConfiguration(pluginId, config);
                     }).then(function (result) {
                         var toDelete = pendingDeletes;

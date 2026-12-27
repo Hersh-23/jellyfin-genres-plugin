@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/Hersh-23/jellyfin-genres-plugin/master/docs/home.png",
     "versions": [
       {
+        "version": "1.1.0.0",
+        "changelog": "Genre rules: automatically add genres to movies and series based on tags (TMDb keywords), genres, studios, collections, cast and crew, title, year, ratings and runtime.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/Hersh-23/jellyfin-genres-plugin/master/release/genre-section_1.1.0.0.zip",
+        "checksum": "3db2b4544766e735104495bb4ed11a07",
+        "timestamp": "2026-12-27T21:30:00Z"
+      },
+      {
         "version": "1.0.4.0",
         "changelog": "Rebuilt against Jellyfin 12.4 (Jellyfin.Controller / Jellyfin.Model 12.4.0).",
         "targetAbi": "12.4.0.0",
